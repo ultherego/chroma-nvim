@@ -60,6 +60,63 @@ T["shipped"]["names plugins the lockfile pins"] = function()
   eq(missing, {})
 end
 
+-- And the wider question, which the case above cannot ask: every plugin any
+-- spec names, whoever contributes it, is pinned. A lockfile written by an
+-- editor running a narrow selection leaves out what that selection disabled —
+-- reproduced once, it dropped a pin and nothing noticed. The release gate runs
+-- this suite, so an incomplete lockfile cannot be released even when committed.
+T["shipped"]["every plugin a spec names is pinned by the lockfile"] = function()
+  local root = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, "S").source:sub(2)), ":p:h:h")
+  local lockfile = vim.json.decode(table.concat(vim.fn.readfile(vim.fs.joinpath(root, "lazy-lock.json")), "\n"))
+
+  ---What lazy.nvim calls a spec: its `name`, or the repository part of its source.
+  local function called(spec)
+    if type(spec) == "string" then
+      return spec:match("([^/]+)$")
+    end
+    return spec.name or (type(spec[1]) == "string" and spec[1]:match("([^/]+)$")) or nil
+  end
+
+  local named, files = {}, 0
+  local function collect(spec)
+    local name = called(spec)
+    if name then
+      named[name] = true
+    end
+    if type(spec) == "table" then
+      local dependencies = spec.dependencies
+      if type(dependencies) == "string" then
+        dependencies = { dependencies }
+      end
+      for _, dependency in ipairs(dependencies or {}) do
+        collect(dependency)
+      end
+    end
+  end
+
+  for _, path in ipairs(vim.fn.glob(vim.fs.joinpath(root, "lua", "plugins", "*.lua"), false, true)) do
+    files = files + 1
+    local module = "plugins." .. vim.fn.fnamemodify(path, ":t:r")
+    for _, spec in ipairs(require(module)) do
+      collect(spec)
+    end
+  end
+
+  -- Found something to check, or this passes for nothing.
+  eq(files > 5, true)
+  eq(vim.tbl_count(named) > 25, true)
+
+  local missing = {}
+  for name in pairs(named) do
+    if lockfile[name] == nil then
+      table.insert(missing, name)
+    end
+  end
+  table.sort(missing)
+
+  eq(missing, {})
+end
+
 -- A server or Mason package a component asks for, that nothing pins, would be
 -- enabled and never installed.
 --
