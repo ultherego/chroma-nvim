@@ -183,3 +183,38 @@ func TestExtractRefusesSomethingThatIsNotAnArchive(t *testing.T) {
 		t.Error("accepted something that is not an archive")
 	}
 }
+
+// One bound per entry is not a bound on the archive: many entries each under
+// it add up to whatever somebody likes, and compress to nothing.
+func TestExtractRefusesAnArchiveThatIsTooMuchAltogether(t *testing.T) {
+	prefix := Prefix("v1.0.0")
+
+	t.Run("bytes", func(t *testing.T) {
+		saved := maxTotalSize
+		maxTotalSize = 100
+		t.Cleanup(func() { maxTotalSize = saved })
+
+		body := strings.Repeat("x", 40)
+		headers := []*tar.Header{
+			file(prefix+"/a.lua", 40), file(prefix+"/b.lua", 40), file(prefix+"/c.lua", 40),
+		}
+		err := Extract(bytes.NewReader(crafted(t, headers, []string{body, body, body})), t.TempDir(), prefix)
+		if err == nil || !strings.Contains(err.Error(), "unpacks to more than") {
+			t.Errorf("err = %v, want a refusal of the whole", err)
+		}
+	})
+
+	t.Run("entries", func(t *testing.T) {
+		saved := maxEntries
+		maxEntries = 2
+		t.Cleanup(func() { maxEntries = saved })
+
+		headers := []*tar.Header{
+			file(prefix+"/a.lua", 1), file(prefix+"/b.lua", 1), file(prefix+"/c.lua", 1),
+		}
+		err := Extract(bytes.NewReader(crafted(t, headers, []string{"x", "x", "x"})), t.TempDir(), prefix)
+		if err == nil || !strings.Contains(err.Error(), "more than 2 entries") {
+			t.Errorf("err = %v, want a refusal of the count", err)
+		}
+	})
+}

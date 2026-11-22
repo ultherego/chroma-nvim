@@ -22,6 +22,16 @@ import (
 // learn nothing extra.
 var maxEntrySize int64 = 64 << 20
 
+// And two bounds on the archive as a whole, because one per entry is not one.
+// A sixty-four megabyte archive can hold thousands of entries each just under
+// the limit above — gzip is very good at zeros — and unpack to tens of
+// gigabytes in a temporary directory that is often memory. The real thing is
+// under a hundred files and well under a megabyte; these are far past it.
+var (
+	maxTotalSize int64 = 256 << 20
+	maxEntries         = 10000
+)
+
 // Extract unpacks a release archive into `into`, and refuses everything else.
 //
 // The rules are deliberately narrow, because a configuration tree is files and
@@ -53,6 +63,8 @@ func Extract(archive io.Reader, into, prefix string) error {
 	defer compressed.Close()
 
 	seen := 0
+	entries := 0
+	var written int64
 	reader := tar.NewReader(compressed)
 	for {
 		header, err := reader.Next()
@@ -61,6 +73,11 @@ func Extract(archive io.Reader, into, prefix string) error {
 		}
 		if err != nil {
 			return fmt.Errorf("reading the archive: %w", err)
+		}
+
+		entries++
+		if entries > maxEntries {
+			return fmt.Errorf("the archive has more than %d entries, which no release of this has", maxEntries)
 		}
 
 		target, err := destination(root, prefix, header.Name)
@@ -81,6 +98,10 @@ func Extract(archive io.Reader, into, prefix string) error {
 		case tar.TypeReg:
 			if header.Size > maxEntrySize {
 				return fmt.Errorf("%s is %d bytes, which is more than a configuration file has any business being", header.Name, header.Size)
+			}
+			written += header.Size
+			if written > maxTotalSize {
+				return fmt.Errorf("the archive unpacks to more than %d bytes, which no release of this does", maxTotalSize)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return fmt.Errorf("creating %s: %w", filepath.Dir(target), err)

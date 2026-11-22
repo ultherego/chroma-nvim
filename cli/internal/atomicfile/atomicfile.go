@@ -37,6 +37,17 @@ type Result struct {
 // The directory is opened *before* the rename, so the one failure that can be
 // moved out of the post-commit window is moved out of it.
 func Replace(path string, contents []byte, mode fs.FileMode) (Result, error) {
+	// A link to a real file is somebody's own arrangement — a selection kept in
+	// a dotfiles repository — and the readers follow it. Renaming over the name
+	// replaced the link with a file and left what it pointed at holding the old
+	// contents, so the write goes to the far end instead. A link to nothing has
+	// no far end, and is replaced as before.
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			path = resolved
+		}
+	}
+
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Result{}, fmt.Errorf("creating %s: %w", dir, err)
