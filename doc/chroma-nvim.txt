@@ -1659,10 +1659,6 @@ were in effect earlier, which is exactly what this is guarding against — so th
 cost is a network round trip on every plan and every apply, and that cost is
 why it is opt-in rather than the default.
 
-No `aws` on PATH is treated as "not an AWS project" and skipped without
-comment. An `aws` that is present and refuses is reported at plan time, because
-the plan is then recorded without the protection the option was enabled for.
-
 Commands and keys ~
 >
     :TerraformInit          <leader>ti

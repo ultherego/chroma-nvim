@@ -872,9 +872,12 @@ an unchecked repeat would run against no host and report success.
 ### 14.5 The target snapshot does not survive
 
 If the previous run's preview said `4 hosts`, the repeat preview does not repeat
-that number. It shows `Target snapshot not refreshed`, and offers
-`Refresh target inspection` — which is an active inspection and therefore passes
-the gate in §6 again. Refreshing is never required to repeat.
+that number. It shows `Target snapshot not refreshed` and asks nothing more:
+refreshing would be an active inspection, which has to pass the gate in §6
+again, and a repeat is the path that deliberately runs none. Somebody who wants
+the count plans the run afresh with `<leader>ar`, where it is asked for. An
+earlier draft of this section promised a `Refresh target inspection` choice
+here; it was never built, and the preview has always said which case it is.
 
 ---
 
