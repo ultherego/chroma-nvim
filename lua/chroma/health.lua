@@ -183,14 +183,42 @@ local function check_devops()
   -- Said the same way as the report `chroma install` and `chroma doctor` print.
   health.info("Chroma does not install or manage these. A feature that needs one says so when you use it.")
 
-  check_all({
-    { cmd = "kubectl", what = "the Kubernetes views (<leader>kk)" },
-    { cmd = "helm", what = "the Helm view inside kubectl.nvim" },
-    { cmd = "ansible-doc", what = "`K` on an Ansible module" },
-    { cmd = "terragrunt", what = "formatting terragrunt.hcl files" },
-    { cmd = "aws", what = "the AWS profile and region switcher (<leader>Ap)" },
-  }, health.warn)
+  -- Only for what is installed. An editor with no Kubernetes component used to
+  -- be warned that `kubectl` was missing, and one with no Terraform had a plan
+  -- directory made for it — a report about features nobody had enabled.
+  local state = require("chroma.state")
+  local wanted = {}
+  for _, tool in ipairs({
+    { component = "kubernetes", cmd = "kubectl", what = "the Kubernetes views (<leader>kk)" },
+    { component = "kubernetes", cmd = "helm", what = "the Helm view inside kubectl.nvim" },
+    { component = "ansible", cmd = "ansible-doc", what = "`K` on an Ansible module" },
+    { component = "terraform", cmd = "terragrunt", what = "formatting terragrunt.hcl files" },
+    { component = "aws", cmd = "aws", what = "the AWS profile and region switcher (<leader>Ap)" },
+  }) do
+    if state.is_enabled(tool.component) then
+      table.insert(wanted, tool)
+    end
+  end
 
+  if #wanted == 0 and not state.is_enabled("terraform") then
+    health.ok("No enabled component uses an external tool")
+    return
+  end
+
+  check_all(wanted, health.warn)
+
+  if state.is_enabled("terraform") then
+    M.check_terraform()
+  end
+
+  if state.is_enabled("kubernetes") and tools.have("kubectl") then
+    M.check_kubeconfig()
+  end
+end
+
+---Terraform's two questions: is there anything to format with, and is there
+---somewhere private to write a plan.
+function M.check_terraform()
   -- Called out separately: its absence has a specific, easily misdiagnosed
   -- symptom.
   local runner = tools.first({ "terraform", "tofu" })
@@ -212,8 +240,11 @@ local function check_devops()
   else
     health.warn(plan_err, ":TerraformPlan will refuse rather than write a plan outside it")
   end
+end
 
-  if tools.have("kubectl") then
+---Whether the cluster views have a kubeconfig to read.
+function M.check_kubeconfig()
+  do
     -- KUBECONFIG is a path LIST, not a path: kubectl merges every entry.
     local separator = vim.fn.has("win32") == 1 and ";" or ":"
     local entries = vim.env.KUBECONFIG and vim.split(vim.env.KUBECONFIG, separator, { trimempty = true })

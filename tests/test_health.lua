@@ -140,6 +140,63 @@ T["external tools"]["are reported as the user's own, not as a failure"] = functi
   eq(text:find("Chroma does not install or manage these", 1, true) ~= nil, true)
 end
 
+---Runs `fn` with one selection of components in force.
+---@param selected string[]
+---@param fn function
+local function selecting(selected, fn)
+  local state = require("chroma.state")
+  local home = vim.fn.tempname()
+  vim.fn.mkdir(vim.fs.joinpath(home, "chroma"), "p")
+  vim.fn.writefile(
+    { vim.json.encode({ schema = 1, selected = selected }) },
+    vim.fs.joinpath(home, "chroma", "components.json")
+  )
+  -- An empty list encodes as `{}`, which is not a selection of nothing.
+  if #selected == 0 then
+    vim.fn.writefile({ '{ "schema": 1, "selected": [] }' }, vim.fs.joinpath(home, "chroma", "components.json"))
+  end
+
+  local saved = vim.env.XDG_CONFIG_HOME
+  vim.env.XDG_CONFIG_HOME = home
+  state.forget()
+
+  local ok, err = pcall(fn)
+
+  vim.env.XDG_CONFIG_HOME = saved
+  state.forget()
+  vim.fn.delete(home, "rf")
+  assert(ok, err)
+end
+
+-- Regression: the section listed every tool whatever was installed, so an
+-- editor with core alone was warned about `kubectl`, `helm` and `aws`, and had
+-- a Terraform plan directory made for it.
+T["external tools"]["are asked about only for the components that are enabled"] = function()
+  selecting({}, function()
+    local text = report()
+
+    eq(text:find("No enabled component uses an external tool", 1, true) ~= nil, true)
+    for _, cmd in ipairs({ "kubectl", "helm", "ansible-doc", "terragrunt", "`aws`", "Plan files" }) do
+      eq({ cmd, text:find(cmd, 1, true) }, { cmd, nil })
+    end
+  end)
+
+  selecting({ "terraform" }, function()
+    local text = report()
+
+    eq(text:find("terragrunt", 1, true) ~= nil, true)
+    eq(text:find("kubectl", 1, true), nil)
+    eq(text:find("ansible-doc", 1, true), nil)
+  end)
+
+  selecting({ "kubernetes" }, function()
+    local text = report()
+
+    eq(text:find("kubectl", 1, true) ~= nil, true)
+    eq(text:find("terragrunt", 1, true), nil)
+  end)
+end
+
 -- ---------------------------------------------------------------------------
 -- The one feature that asks for more Neovim than Chroma does
 --
