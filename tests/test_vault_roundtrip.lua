@@ -56,6 +56,9 @@ local function open_with(path, opts)
   return vim.api.nvim_get_current_buf()
 end
 
+--- The plugin's own two questions about trust, kept while a case stands in for them.
+local asking = {}
+
 local T = new_set({
   hooks = {
     pre_case = function()
@@ -65,8 +68,20 @@ local T = new_set({
       -- Each case starts from the plugin's default configuration.
       require("chroma-vault").setup({ transparent = true })
       require("chroma-vault").reload()
+
+      -- Somebody who says yes to their own project, and nothing written to the
+      -- trust database of whoever runs the suite. The cases about the question
+      -- itself replace both.
+      asking.ask, asking.remember = require("chroma-vault").ask_trust, require("chroma-vault").remember_trust
+      require("chroma-vault").ask_trust = function()
+        return true
+      end
+      require("chroma-vault").remember_trust = function()
+        return true
+      end
     end,
     post_case = function()
+      require("chroma-vault").ask_trust, require("chroma-vault").remember_trust = asking.ask, asking.remember
       require("chroma-vault").setup({ transparent = true })
       vim.cmd("silent! %bwipeout!")
     end,
@@ -1767,6 +1782,177 @@ T["inline value"]["a value that is not a plain one is refused rather than guesse
     eq({ line, said:find("Not encrypting", 1, true) ~= nil }, { line, true })
     vim.cmd("silent! %bwipeout!")
   end
+end
+
+-- ---------------------------------------------------------------------------
+-- Whose ansible.cfg this is
+
+---Runs `fn` with a trust database of its own and the plugin's real way of
+---remembering, so that what a case decides is read back the way Neovim reads it.
+---@param fn fun(asked: string[])
+local function with_trust_database(fn)
+  local vault = require("chroma-vault")
+  local saved = vim.env.XDG_STATE_HOME
+  vim.env.XDG_STATE_HOME = vim.fn.tempname()
+  vim.fn.mkdir(vim.fn.stdpath("state"), "p")
+  vault.remember_trust = require("chroma-vault.trust").allow
+
+  local asked = {}
+  local ok, err = pcall(fn, asked)
+
+  vim.fn.delete(vim.env.XDG_STATE_HOME, "rf")
+  vim.env.XDG_STATE_HOME = saved
+  assert(ok, err)
+end
+
+---A project whose ansible.cfg names a program as the password source, and
+---where that program leaves a mark when it runs.
+---@return string dir, string vault, string mark
+local function project_with_a_password_program()
+  local dir, vault = project("---\nsecret: value\n")
+  local mark = dir .. "/ran"
+
+  vim.fn.writefile({ "#!/bin/sh", ("touch %s"):format(mark), ("echo %s"):format(PASSWORD) }, dir .. "/pw.sh")
+  vim.uv.fs_chmod(dir .. "/pw.sh", tonumber("755", 8))
+  vim.fn.writefile({ "[defaults]", "vault_password_file = ./pw.sh" }, dir .. "/ansible.cfg")
+
+  return dir, vault, mark
+end
+
+T["trust"] = new_set()
+
+-- Regression, measured before this existed: opening a file that began with
+-- `$ANSIBLE_VAULT` ran whatever the nearest ansible.cfg named as its password
+-- program. The file came with the repository, and so did the program.
+T["trust"]["opening a vault runs nothing from an ansible.cfg nobody trusted"] = function()
+  local _, vault, mark = project_with_a_password_program()
+
+  with_trust_database(function(asked)
+    require("chroma-vault").ask_trust = function(config)
+      table.insert(asked, config)
+      return false
+    end
+
+    local said = {}
+    local notify = vim.notify
+    vim.notify = function(message)
+      table.insert(said, message)
+    end
+    open_with(vault, { transparent = true })
+    vim.notify = notify
+
+    eq(#asked, 1)
+    eq(vim.fn.filereadable(mark), 0)
+    eq(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]:match("^%$ANSIBLE_VAULT") ~= nil, true)
+    eq(vim.b.ansible_vault_plain, nil)
+    eq(table.concat(said, " "):find("was left encrypted", 1, true) ~= nil, true)
+  end)
+end
+
+T["trust"]["a yes is remembered, so the next vault in that project asks nothing"] = function()
+  local dir, vault, mark = project_with_a_password_program()
+
+  with_trust_database(function(asked)
+    require("chroma-vault").ask_trust = function(config)
+      table.insert(asked, config)
+      return true
+    end
+
+    open_with(vault, { transparent = true })
+    eq(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1], "---")
+    eq(vim.fn.filereadable(mark), 1)
+    eq(require("chroma-vault.trust").state(dir .. "/ansible.cfg"), "trusted")
+
+    vim.cmd("silent! %bwipeout!")
+    open_with(vault, { transparent = true })
+    eq(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1], "---")
+    eq(#asked, 1)
+  end)
+end
+
+-- A decision is about contents. The file that was trusted named one program;
+-- edited, it may name another.
+T["trust"]["an ansible.cfg that changed is asked about again"] = function()
+  local dir, vault = project_with_a_password_program()
+
+  with_trust_database(function(asked)
+    require("chroma-vault").ask_trust = function(config)
+      table.insert(asked, config)
+      return true
+    end
+
+    open_with(vault, { transparent = true })
+    eq(#asked, 1)
+
+    vim.fn.writefile({ "[defaults]", "vault_password_file = ./pw.sh", "# edited" }, dir .. "/ansible.cfg")
+    eq(require("chroma-vault.trust").state(dir .. "/ansible.cfg"), "unknown")
+
+    vim.cmd("silent! %bwipeout!")
+    require("chroma-vault").reload()
+    open_with(vault, { transparent = true })
+    eq(#asked, 2)
+  end)
+end
+
+T["trust"]["a denied ansible.cfg is not asked about, and nothing runs"] = function()
+  local dir, vault, mark = project_with_a_password_program()
+
+  with_trust_database(function(asked)
+    require("chroma-vault").ask_trust = function(config)
+      table.insert(asked, config)
+      return true
+    end
+    eq(vim.secure.trust({ action = "deny", path = dir .. "/ansible.cfg" }), true)
+
+    local notify = vim.notify
+    vim.notify = function() end
+    open_with(vault, { transparent = true })
+    vim.notify = notify
+
+    eq(#asked, 0)
+    eq(vim.fn.filereadable(mark), 0)
+    eq(vim.b.ansible_vault_plain, nil)
+  end)
+end
+
+-- Typed, it is somebody's own decision — the same one as running ansible there.
+T["trust"]["a command somebody typed is not held up by the question"] = function()
+  local _, vault, mark = project_with_a_password_program()
+
+  with_trust_database(function(asked)
+    require("chroma-vault").ask_trust = function(config)
+      table.insert(asked, config)
+      return false
+    end
+
+    local notify = vim.notify
+    vim.notify = function() end
+    open_with(vault, { transparent = true })
+    eq(vim.fn.filereadable(mark), 0)
+
+    vim.cmd("VaultDecryptFile")
+    vim.notify = notify
+
+    eq(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1], "---")
+    eq(vim.fn.filereadable(mark), 1)
+    eq(#asked, 1)
+  end)
+end
+
+T["trust"]["trust = false opens vaults the way it always did"] = function()
+  local _, vault = project_with_a_password_program()
+
+  with_trust_database(function(asked)
+    require("chroma-vault").ask_trust = function(config)
+      table.insert(asked, config)
+      return false
+    end
+
+    open_with(vault, { transparent = true, trust = false })
+
+    eq(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1], "---")
+    eq(#asked, 0)
+  end)
 end
 
 return T

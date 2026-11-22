@@ -1149,6 +1149,33 @@ actually contains before re-encrypting it.
 Turn it off with: >
     require("chroma-vault").setup({ transparent = false })
 <
+Whose ansible.cfg this is                             *chroma-nvim-vault-trust*
+
+Opening a vault runs ansible, and ansible is configured by the nearest
+`ansible.cfg` at or above the file. That file is not only data:
+`vault_password_file` may name a program, and ansible runs it. A repository
+that ships an `ansible.cfg` therefore decides what runs on the machine of
+whoever opens one of its files — and ansible itself would only have read the
+one in the directory it was started from. It is this plugin that looks upward.
+
+So the first time a vault is opened under an `ansible.cfg` that belongs to the
+project, you are asked whether to trust that file. Yes is remembered in
+Neovim's own trust database, the one `:trust` writes, and is not asked again
+until the file changes: a decision is about contents, and an edited
+`ansible.cfg` may name a different program. No leaves the buffer encrypted and
+runs nothing.
+
+A file marked as not trusted with `:trust ++deny` is not asked about at all.
+Your own `~/.ansible.cfg` and `/etc/ansible/ansible.cfg` are not asked about
+either; they are yours already.
+
+Only what opening a file does by itself is held up. A command you type —
+`:VaultDecryptFile`, `:VaultView`, a reveal — is your decision already, the
+same one as running ansible in that directory, and goes ahead.
+
+Turn the question off with: >
+    require("chroma-vault").setup({ trust = false })
+<
 Several vault ids                                 *chroma-nvim-vault-ids*
 
 With more than one id in `vault_identity_list`, ansible refuses to guess which

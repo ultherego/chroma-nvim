@@ -4,15 +4,20 @@
 local cli = require("chroma-vault.cli")
 local vault_config = require("chroma-vault.config")
 local fs = require("chroma-vault.fs")
+local trust = require("chroma-vault.trust")
 
 local M = {}
 
 ---@class ansible_vault.Opts
 ---@field keymaps boolean|nil      create the default <leader>a mappings
 ---@field transparent boolean|nil  decrypt vault files on open, re-encrypt on write
+---@field trust boolean|nil        ask before opening a vault under an untrusted ansible.cfg
 local defaults = {
   keymaps = false,
   transparent = true,
+  -- Whether opening a vault asks before using an ansible.cfg nobody has
+  -- trusted. See :help chroma-nvim-vault-trust.
+  trust = true,
 }
 
 M.options = vim.deepcopy(defaults)
@@ -33,6 +38,81 @@ local function context_dir(buf)
   local start = vim.fs.dirname(name)
   local found = vim.fs.find("ansible.cfg", { path = start, upward = true, type = "file" })[1]
   return found and vim.fs.dirname(found) or start
+end
+
+--- The project's own ansible.cfg for a buffer, if one applies: the nearest one
+--- at or above the file. Not the user's `~/.ansible.cfg` or `/etc/ansible` —
+--- those are theirs already, and ansible finds them without being pointed.
+---@param buf integer
+---@return string|nil
+local function project_config(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == "" then
+    return nil
+  end
+  return vim.fs.find("ansible.cfg", { path = vim.fs.dirname(name), upward = true, type = "file" })[1]
+end
+
+---Asks whether a project's ansible.cfg may be used to open a vault. A variable,
+---so a test can answer for somebody.
+---@type fun(config: string, vault: string): boolean
+M.ask_trust = function(config, vault)
+  local choice = vim.fn.confirm(
+    ("%s is an Ansible vault, and opening it runs ansible with\n%s\n\n"):format(vault, config)
+      .. "That file can name a program to run as the password source, and it came with the project.\n"
+      .. "Trust it? The answer is remembered until the file changes.",
+    "&No\n&Yes",
+    1
+  )
+  return choice == 2
+end
+
+---Remembers that a project's ansible.cfg is trusted. A variable for the same reason.
+---@type fun(config: string): boolean, string|nil
+M.remember_trust = trust.allow
+
+---Whether the vault in a buffer may be decrypted without being asked for, and
+---what to say when it may not.
+---
+---Only what opening a file does on its own passes through here. A command
+---somebody typed is their decision already, the same as running ansible in
+---that directory would be.
+---@param buf integer
+---@return boolean allowed, string|nil why
+local function may_open(buf)
+  if not M.options.trust then
+    return true, nil
+  end
+
+  local config = project_config(buf)
+  if not config then
+    return true, nil
+  end
+
+  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":t")
+  local state = trust.state(config)
+  if state == "trusted" then
+    return true, nil
+  end
+
+  local left = ("%s was left encrypted: "):format(name)
+  local how = "\n:VaultDecryptFile decrypts this buffer once; `:trust` on that file decides for good."
+
+  if state == "denied" then
+    return false, left .. ("%s is marked as not trusted."):format(config) .. how
+  end
+
+  if not M.ask_trust(config, name) then
+    return false, left .. ("%s has not been trusted."):format(config) .. how
+  end
+
+  local ok, problem = M.remember_trust(config)
+  if not ok then
+    -- Used this once all the same: the answer was yes, and failing to write it
+    -- down is not a reason to act as though it had been no.
+    vim.notify(("That could not be remembered: %s"):format(problem or "unknown"), vim.log.levels.WARN)
+  end
+  return true, nil
 end
 
 --- Takes a BUFFER, not a directory; passing a directory reaches vim.system as a bad cwd.
@@ -1162,6 +1242,15 @@ local function enable_transparent_editing()
 
       -- Hardened before the plaintext exists, not after.
       harden_sensitive_buffer(ev.buf)
+
+      -- Before anything is run on this file's behalf. `ansible-config` and
+      -- `ansible-vault` below are started in the project's directory, under
+      -- the project's own ansible.cfg.
+      local allowed, why = may_open(ev.buf)
+      if not allowed then
+        vim.notify(why, vim.log.levels.WARN)
+        return
+      end
 
       local auth, err = auth_for(ev.buf)
       if not auth then

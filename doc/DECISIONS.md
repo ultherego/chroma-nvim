@@ -810,6 +810,35 @@ without that the guard fires on the next save and the buffer becomes
 unsaveable, which is a worse failure than the one it prevents. That mistake was
 made and caught in testing.
 
+### Opening a vault asks before it uses a project's ansible.cfg
+
+**Decision.** Transparent decryption checks Neovim's trust database for the
+nearest `ansible.cfg` at or above the file. Untrusted, it asks once; a yes is
+recorded with `vim.secure.trust()` and holds until the file's contents change.
+A no, or a file marked denied, leaves the buffer encrypted and starts no
+process. `setup({ trust = false })` turns the question off.
+
+**Why.** `ansible.cfg` can name a program as `vault_password_file`, and ansible
+runs it. Measured: a repository holding that line, an executable beside it and
+a two-line file beginning `$ANSIBLE_VAULT` ran the executable when the file was
+opened. Ansible reads only the configuration in the directory it is started
+from; the upward search is this plugin's, so the widening is this plugin's to
+answer for. The planner gates the same risk and project tasks require trust;
+the vault had neither.
+
+**Why Neovim's database and not a list of our own.** One place a person looks
+to see what they have trusted, one command to undo it, and a decision keyed to
+contents rather than to a path — which is the property that matters here, since
+the attack is an edit to a file that was trusted yesterday.
+
+**What is not gated.** Commands somebody types. Running `:VaultDecryptFile` in
+a project is the same decision as running `ansible-vault` there. The user's own
+`~/.ansible.cfg` and the system one are not asked about: no project put them
+there.
+
+**What it costs.** One question per project, and one more each time its
+`ansible.cfg` changes.
+
 ### Only a yank reaches the system clipboard
 
 **Decision.** `'clipboard'` is empty. A `TextYankPost` autocmd copies a plain
