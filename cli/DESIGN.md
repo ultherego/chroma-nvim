@@ -1739,19 +1739,24 @@ installed, so a profile that has gone stale fails loudly instead of quietly
 installing less than it promised; `everything` is derived from the contract
 rather than listed, so it cannot fall behind a new component.
 
-**5. The minimum Neovim version is not in the contract.** *Still open, and now
-overdue: stage 11 shipped without it.* It is stated in places that cannot check
-each other — prose in `README.md` and `doc/CONTRACT.md`, the API list in
-`lua/chroma/health.lua`, and `NEOVIM_VERSION` in CI — and the CLI has no floor
-at all, so a preflight on 0.11 gets as far as the bootstrap before Neovim says
-what is wrong. Hardcoding it in Go makes another copy, which is the duplication
-`components/` exists to prevent.
+**5. The minimum Neovim version is not in the contract.** *Settled, late:* it
+is a required tool of `core` — `nvim`, with `"version": { "min": "0.12" }` —
+which is the shape every other floor already had. Nothing was added to the
+contract to carry it: a tool with a version constraint was expressible from
+contract 5 on, and `nvim --version` answers the way the default version reader
+expects. So the plan, the preflight and `chroma doctor` hold the editor to its
+floor with the code that holds git to its own, and an installation on 0.11 is
+refused before anything is fetched rather than at the bootstrap.
 
-The execution layer added a second floor rather than a fourth copy of the
-first: `chroma.tasks.availability` holds 0.12.3 for project tasks, and both
-health and the runtime ask it. That is the shape the answer wants — one module
-owns a floor and everyone asks it — but it does not cross into Go, and the
-contract is the only place that can.
+It was stated before in places that could not check each other — prose in
+`README.md` and `doc/CONTRACT.md`, the API list in `lua/chroma/health.lua`, and
+`NEOVIM_VERSION` in CI. The prose remains, as prose; the contract is now what
+decides.
+
+The execution layer has a second, higher floor of its own:
+`chroma.tasks.availability` holds 0.12.3 for project tasks, and both health and
+the runtime ask it. That one stays where it is. It gates one feature inside a
+running editor, not whether the editor can be installed.
 
 **6. Rollback does not bootstrap, and update does.** `lazy-lock.json` ships
 inside the configuration tree, so restoring a generation of configuration would

@@ -7,6 +7,13 @@
   "tools": {
     "required": [
       {
+        "id": "nvim",
+        "reason": "the editor this configures; its 0.12 APIs are called throughout",
+        "version": {
+          "min": "0.12"
+        }
+      },
+      {
         "id": "git",
         "reason": "lazy.nvim clones plugins, and partial clones need this",
         "version": {

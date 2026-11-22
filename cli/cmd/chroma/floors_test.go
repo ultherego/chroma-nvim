@@ -78,6 +78,7 @@ func TestATooOldRecommendedToolDoesNotStopAnInstallation(t *testing.T) {
 		"tar": "tar (GNU tar) 1.35", "unzip": "UnZip 6.00", "gzip": "gzip 1.12",
 		"cc": "cc (GCC) 13.3.0", "fzf": "0.20.0", "rg": "ripgrep 14.1.0",
 		"fd": "fd 9.0.0", "bat": "bat 0.24.0",
+		"nvim": "NVIM v0.12.4", "node": "v22.0.0", "npm": "10.0.0", "python3": "Python 3.12.3",
 	})
 
 	set, _, err := component.Load(contractSource())
@@ -133,5 +134,35 @@ func TestARollbackDryRunSaysWhetherItWouldWork(t *testing.T) {
 	}
 	if !strings.Contains(printed, "this is a dry run") {
 		t.Errorf("it did not get as far as the plan:\n%s", printed)
+	}
+}
+
+// The editor's own floor, held where every other floor is. It used to be prose
+// in three documents and a constant in CI, and the installer had none at all: a
+// machine with Neovim 0.11 got as far as the bootstrap before anything said so.
+func TestAnEditorOlderThanTheContractAllowsStopsThePlan(t *testing.T) {
+	empty(t)
+
+	set, _, err := component.Load(contractSource())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	machine := map[string]string{
+		"git": "git version 2.45.0", "tree-sitter": "0.26.9", "curl": "curl 8.5.0",
+		"tar": "tar (GNU tar) 1.35", "unzip": "UnZip 6.00", "gzip": "gzip 1.12",
+		"cc": "cc (GCC) 13.3.0", "node": "v22.0.0", "npm": "10.0.0", "python3": "Python 3.12.3",
+	}
+
+	machine["nvim"] = "NVIM v0.11.5"
+	pretending(t, machine)
+	if built := plan.Build(set, []string{"core"}, describeTools); built.Complete() {
+		t.Error("a plan for Neovim 0.11 is complete, and nothing in this configuration runs on it")
+	}
+
+	machine["nvim"] = "NVIM v0.12.0"
+	pretending(t, machine)
+	if built := plan.Build(set, []string{"core"}, describeTools); !built.Complete() {
+		t.Error("Neovim 0.12.0 is refused, and it is the floor")
 	}
 }
