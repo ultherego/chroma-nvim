@@ -113,3 +113,25 @@ func TestTreeMeansTheSameThingToDoctorAndComponents(t *testing.T) {
 		t.Errorf("components --tree listed nothing useful:\n%s", listSaid)
 	}
 }
+
+// Regression: `install --dry-run` exits 4 when something core needs is missing
+// or too old, and the dry run of a rollback exited 0 over the same plan — which
+// the real run then refused.
+func TestARollbackDryRunSaysWhetherItWouldWork(t *testing.T) {
+	withGeneration(t, chose(t, machine(t)))
+	pretending(t, map[string]string{
+		"git": "git version 2.18.0", "tree-sitter": "0.26.9", "curl": "curl 8.5.0",
+		"tar": "tar (GNU tar) 1.35", "unzip": "UnZip 6.00", "gzip": "gzip 1.12",
+		"cc": "cc (GCC) 13.3.0", "node": "v22.0.0", "npm": "10.0.0", "python3": "Python 3.12.3",
+	})
+
+	printed, code := say(t, func(out, errOut *os.File) int {
+		return cmdRollback([]string{"--dry-run"}, out, errOut)
+	})
+	if code != exitPreflight {
+		t.Errorf("the dry run exited %d with a git too old for core, want %d:\n%s", code, exitPreflight, printed)
+	}
+	if !strings.Contains(printed, "this is a dry run") {
+		t.Errorf("it did not get as far as the plan:\n%s", printed)
+	}
+}

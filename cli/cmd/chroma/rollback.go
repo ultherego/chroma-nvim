@@ -120,6 +120,12 @@ func cmdRollback(args []string, out, errOut *os.File) int {
 
 	if *dryRun {
 		fmt.Fprint(out, "\nNothing was written: this is a dry run.\n")
+		// The exit code is the dry run's answer to "would this work", and
+		// `install --dry-run` already gave it. Here it said 0 over a plan the
+		// real run was about to refuse.
+		if !built.Complete() {
+			return exitPreflight
+		}
 		return exitOK
 	}
 
