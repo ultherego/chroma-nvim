@@ -661,6 +661,28 @@ jobs:
       - name: Lockfile is valid JSON
         run: python3 -c "import json; json.load(open('lazy-lock.json'))"
 
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: cli/go.mod
+          # Not cached, for the reason the CLI jobs give.
+          cache: false
+
+      - name: The installer installs, reconfigures and removes a real editor
+        # Until this step, nothing in CI ran `chroma install`. The Go suite
+        # hands the installer a runner that pretends to be an editor and creates
+        # no files, and the cold starts above drive lazy.nvim directly against
+        # the checkout — so the thing a release actually ships was exercised by
+        # neither, and that is where a takeover that could not be undone and an
+        # update that locked the installation both lived.
+        #
+        # Here, last, because by now this job has the editor, the compiler and
+        # tree-sitter that a real bootstrap needs. The script keeps to a
+        # directory of its own; see its header.
+        run: |
+          set -euo pipefail
+          (cd cli && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/chroma" ./cmd/chroma)
+          tests/installer_e2e.sh "$RUNNER_TEMP/chroma" "$GITHUB_WORKSPACE"
+
   cli-lint:
     name: CLI formatting and vet
     runs-on: ubuntu-latest
