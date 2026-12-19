@@ -689,7 +689,7 @@ jobs:
       - name: Lockfile is valid JSON
         run: python3 -c "import json; json.load(open('lazy-lock.json'))"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cli/go.mod
           # Not cached, for the reason the CLI jobs give.
@@ -724,7 +724,7 @@ jobs:
           # the binaries are built from.
           ref: ${{ inputs.ref }}
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cli/go.mod
           # Not cached. The module's dependencies are few and verified against
@@ -800,7 +800,7 @@ jobs:
         run: |
           echo "gate commit: $(git rev-parse HEAD)"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cli/go.mod
           # Not cached. The module's dependencies are few and verified against
@@ -845,7 +845,7 @@ jobs:
           # the binaries are built from.
           ref: ${{ inputs.ref }}
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cli/go.mod
           # Not cached. The module's dependencies are few and verified against
