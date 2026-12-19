@@ -78,6 +78,16 @@ local function plan_problem(plan)
   if not texts(plan.playbooks) or #plan.playbooks == 0 then
     return "the plan has no playbook"
   end
+  -- A playbook is the one value here that Ansible takes by position, so it is
+  -- the one a leading dash turns into something else: a file called
+  -- `--become.yml` in a repository is, to the argument parser, an option. Every
+  -- other value follows the flag it belongs to. Refused rather than rewritten to `./name`: what the preview shows is what was
+  -- chosen, and a file named like an option is worth a second look.
+  for _, playbook in ipairs(plan.playbooks) do
+    if vim.startswith(playbook, "-") then
+      return ("the playbook %s begins with a dash, and Ansible would read it as an option"):format(playbook)
+    end
+  end
   if not texts(plan.inventory) then
     return "the inventory sources are not a list of paths"
   end

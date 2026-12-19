@@ -262,6 +262,16 @@ T["refuses"]["a plan with no playbook"] = function()
   eq(refusal({ playbooks = {} }) ~= nil, true)
 end
 
+T["refuses"]["a playbook Ansible would read as an option"] = function()
+  -- The only positional argument there is. A file named like an option would
+  -- reach the parser as one, with nothing here having asked for it.
+  eq(refusal({ playbooks = { "--become.yml" } }) ~= nil, true)
+  eq(refusal({ playbooks = { "site.yml", "--syntax-check" } }) ~= nil, true)
+  -- A dash anywhere else is a name like any other.
+  eq(refusal({ playbooks = { "site-upgrade.yml" } }), nil)
+  eq(refusal({ playbooks = { "./-odd.yml" } }), nil)
+end
+
 T["refuses"]["an empty string where a value belongs"] = function()
   -- An empty limit would emit `-l` with an empty argument, which asks Ansible a
   -- different question. `No limit` is nil, and only nil.
