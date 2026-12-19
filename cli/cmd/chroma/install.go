@@ -190,6 +190,11 @@ func cmdInstall(args []string, out, errOut *os.File) int {
 	built := plan.Build(loaded, append([]string{"core"}, selected...), describeTools)
 	renderPlan(out, opts, paths, prepared, built, catalogue, pickedTheme)
 
+	// Before the question, so that it is part of what is agreed to.
+	if note := install.Overlooked(paths); note != "" {
+		fmt.Fprintf(out, "\n%s\n", note)
+	}
+
 	if len(built.Unknown) > 0 {
 		return exitMisuse
 	}

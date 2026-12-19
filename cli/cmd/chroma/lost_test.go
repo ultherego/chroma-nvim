@@ -70,3 +70,45 @@ func TestALostGenerationIsNotReportedAsAnInterruption(t *testing.T) {
 		t.Errorf("the record still names %s", after.Previous.Path)
 	}
 }
+
+// Regression, from the same machine: with the takeover's record gone, a plain
+// `chroma install` made a second, isolated installation without a word, and
+// `nvim` went on starting the old tree that nothing updated any more.
+func TestASecondInstallationBesideAnUnrecordedOneIsAnnounced(t *testing.T) {
+	isolated, takeover := blank(t)
+
+	marker := filepath.Join(takeover.ConfigDir, "lua", "chroma", "bootstrap.lua")
+	if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(marker, []byte("return {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	args := []string{"--source-tree", bare(t), "--components", "", "--non-interactive", "--dry-run"}
+
+	printed, _ := say(t, func(out, errOut *os.File) int { return cmdInstall(args, out, errOut) })
+	if !strings.Contains(printed, takeover.ConfigDir) || !strings.Contains(printed, "second one") {
+		t.Errorf("the plan does not say there is a Chroma configuration at %s already:\n%s", takeover.ConfigDir, printed)
+	}
+	if !strings.Contains(printed, "NVIM_APPNAME="+isolated.AppName) {
+		t.Errorf("the note does not say how each of the two is started:\n%s", printed)
+	}
+
+	// Asked to take that path over, there is no second installation to warn of.
+	printed, _ = say(t, func(out, errOut *os.File) int {
+		return cmdInstall(append([]string{"--default"}, args...), out, errOut)
+	})
+	if strings.Contains(printed, "second one") {
+		t.Errorf("a takeover was described as a second installation:\n%s", printed)
+	}
+
+	// And an ordinary configuration there is nobody's business.
+	if err := os.RemoveAll(filepath.Join(takeover.ConfigDir, "lua")); err != nil {
+		t.Fatal(err)
+	}
+	printed, _ = say(t, func(out, errOut *os.File) int { return cmdInstall(args, out, errOut) })
+	if strings.Contains(printed, "second one") {
+		t.Errorf("somebody's own configuration was described as Chroma's:\n%s", printed)
+	}
+}
