@@ -1,0 +1,7 @@
+# What CI installs to drive the real ansible-vault. The series is the one the
+# tests' answers were verified against; requirements.txt is this file resolved,
+# every package pinned and hashed. Regenerate it rather than edit it:
+#
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe \
+#     --output-file requirements.txt requirements.in
+ansible-core==2.21.*

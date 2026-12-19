@@ -1,0 +1,61 @@
+# Version updates, proposed as pull requests and never merged by themselves.
+#
+# Everything this repository pins by hand — an action's commit, a Go module, a
+# Python package's checksum — stays where it was put until somebody moves it,
+# which is the point of a pin and also how one goes stale. This asks once a
+# week whether there is something newer, in one pull request per ecosystem so
+# that the answer is a thing to read rather than a queue.
+#
+# The cooldown is the supply-chain half: a release that has been out for a week
+# has had a week in which to be found out. It does not delay security updates.
+version: 2
+updates:
+  # The actions the workflows run, pinned to full commit SHAs. Dependabot moves
+  # the SHA and the version comment beside it together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # The installer's own dependencies.
+  - package-ecosystem: gomod
+    directory: /cli
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      go:
+        patterns:
+          - "*"
+
+  # What CI installs to drive the real ansible-vault: requirements.in resolved
+  # into requirements.txt with checksums.
+  - package-ecosystem: pip
+    directory: /.github/ci
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      ci-python:
+        patterns:
+          - "*"
+    ignore:
+      # The series is a decision, not a staleness: several tests assert on
+      # what this ansible does, and those answers were measured against 2.21.
+      # Patch releases come through; another series is moved by hand, with the
+      # measurements repeated.
+      - dependency-name: ansible-core
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"

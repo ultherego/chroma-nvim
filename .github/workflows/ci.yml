@@ -19,6 +19,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Once a week with no commit at all. Everything here that is not pinned by a
+  # checksum — the runner image, apt, the plugins a cold start clones, the
+  # release assets Mason fetches — moves on its own, and a push months later
+  # used to be the first anybody heard of it. Monday morning, so that what
+  # broke is found at the start of a week and not by a release.
+  schedule:
+    - cron: "17 5 * * 1"
   # Called by the release workflow, so a tag is held to exactly these gates
   # rather than to a copy of them that drifts. A tag push does not match the
   # branch filter above, so this adds a caller and not a second run.
@@ -69,9 +76,8 @@ env:
   TREE_SITTER_VERSION: 0.26.9
   # The tests drive the real ansible-vault, and its behaviour is what several
   # of them assert on — which header a rekey writes, how --vault-id composes
-  # with ansible.cfg. Pinned to the series those answers were verified against
-  # rather than taken from whatever the runner image happens to ship.
-  ANSIBLE_CORE_VERSION: 2.21.*
+  # with ansible.cfg. Which ansible that is, and every package under it, is
+  # .github/ci/requirements.txt: exact versions with their checksums.
   # The version this configuration targets. `stable` is deliberately not used:
   # this config requires the 0.12 LSP API and the rewritten nvim-treesitter, so
   # a silent major bump should fail here rather than on somebody's machine.
@@ -201,7 +207,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv .venv
-          .venv/bin/pip install --quiet "ansible-core==${ANSIBLE_CORE_VERSION}"
+          # --require-hashes refuses anything the file does not name with a
+          # checksum, a dependency of a dependency included. A version alone
+          # says which release was asked for; it does not say the bytes are the
+          # ones that release had when it was pinned.
+          .venv/bin/pip install --quiet --require-hashes -r .github/ci/requirements.txt
           # Ahead of anything the image already has, so the tests cannot pick up
           # a system ansible-vault instead of the pinned one.
           echo "${GITHUB_WORKSPACE}/.venv/bin" >> "$GITHUB_PATH"
@@ -736,9 +746,24 @@ jobs:
         run: cd cli && go vet ./...
 
   cli-test:
-    name: CLI test suite
-    runs-on: ubuntu-latest
+    name: CLI test suite (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
+    strategy:
+      # Each answers a different question, so one failing does not make the
+      # other uninteresting.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          # A release carries an arm64 binary that nothing had ever run: it was
+          # cross-compiled and attached. The suite is the part of the installer
+          # that moves directories and compares device and inode numbers, which
+          # is exactly where an architecture shows. On a real arm64 machine
+          # rather than under emulation, so a failure is the code's.
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -770,6 +795,15 @@ jobs:
       # resolve fails the build rather than an install on somebody's machine.
       - name: go test
         run: cd cli && go test ./...
+
+      # The same build a release makes, run once: a binary that starts and
+      # says what it is.
+      - name: The built binary runs
+        run: |
+          set -euo pipefail
+          cd cli
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/chroma" ./cmd/chroma
+          "$RUNNER_TEMP/chroma" version
 
   cli-build:
     name: CLI build
