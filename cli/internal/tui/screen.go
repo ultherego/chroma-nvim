@@ -11,10 +11,13 @@ package tui
 import (
 	"errors"
 	"io"
+	"os"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/ultherego/chroma-nvim/cli/internal/component"
 	"github.com/ultherego/chroma-nvim/cli/internal/theme"
@@ -39,11 +42,11 @@ func onScreen(what questions, set component.Set, in io.Reader, out io.Writer) (C
 		if len(optional) == 0 {
 			chosen.Components = []string{}
 		} else {
-			fields = append(fields, componentsField(set, optional, &selected))
+			fields = append(fields, componentsField(set, optional, &selected, columns(out)))
 		}
 	}
 	if len(what.themes) > 0 {
-		fields = append(fields, themeField(what.themes, &picked))
+		fields = append(fields, themeField(what.themes, &picked, columns(out)))
 	}
 
 	if len(fields) == 0 {
@@ -109,30 +112,73 @@ func locationField(takeover *bool) huh.Field {
 		Value(takeover)
 }
 
+// columns is how wide the screen being drawn on is, or 80 when it will not say.
+func columns(out io.Writer) int {
+	if file, ok := out.(*os.File); ok {
+		if width, _, err := term.GetSize(file.Fd()); err == nil && width > 0 {
+			return width
+		}
+	}
+	return 80
+}
+
+// gutter is what the form draws to the left of an option: its border, the
+// cursor and the checkbox, with a column to spare.
+const gutter = 10
+
+// fitted cuts every label to one line of a screen that wide.
+//
+// An option that wraps takes two rows of a list sized in options, so the list
+// scrolls with nothing to show that it does; and the library wraps to its own
+// idea of the width, which left second lines of two letters. One row for one
+// option is the only arrangement in which what is on the screen is what there
+// is to choose from. The description is what gives way: the name comes first
+// and is never the part that is cut.
+func fitted[T comparable](options []huh.Option[T], width int) []huh.Option[T] {
+	room := max(width-gutter, 20)
+	for index := range options {
+		options[index].Key = ansi.Truncate(options[index].Key, room, "…")
+	}
+	return options
+}
+
 // componentsField is the selector both `install` and `components` show.
 //
 // Core is not in the list. It is not a choice, and offering a checkbox that
 // cannot be cleared is a worse lie than not offering one.
-func componentsField(set component.Set, optional []string, selected *[]string) huh.Field {
+//
+// The height is given, and it is not decoration. Left to size itself, the
+// library makes the list as tall as its options and then takes the title and
+// the description out of that — so the last two components were below the
+// edge, with no mark that the list went on. Measured on a real machine: eight
+// components, six on the screen, and somebody who ticked every one they could
+// see installed an editor without Terraform or Vault.
+func componentsField(set component.Set, optional []string, selected *[]string, width int) huh.Field {
+	options := fitted(componentOptions(set, optional, seeded(*selected)), width)
 	return huh.NewMultiSelect[string]().
 		Title("Which parts do you want?").
 		Description("Core is always installed and is not listed.").
-		Options(componentOptions(set, optional, seeded(*selected))...).
+		Options(options...).
+		Height(len(options) + headingRows).
 		Value(selected)
 }
+
+// headingRows are the title and the description above the list, which the
+// library counts as part of a field's height.
+const headingRows = 2
 
 // themeField offers the colourschemes this release can actually draw.
 //
 // A single choice rather than a toggle list: an editor loads one colourscheme,
 // and the selector starts on the release's own default, so pressing enter is
 // the same answer as saying nothing over a pipe.
-func themeField(themes []theme.Theme, picked *string) huh.Field {
+func themeField(themes []theme.Theme, picked *string, width int) huh.Field {
 	// Options before Value, and the order is load-bearing: the library seeds the
 	// highlighted entry by scanning the options it already has for the one whose
 	// value matches, and with none yet there is nothing to match against.
 	return huh.NewSelect[string]().
 		Title("Which colourscheme?").
-		Options(themeOptions(themes)...).
+		Options(fitted(themeOptions(themes), width)...).
 		Value(picked)
 }
 

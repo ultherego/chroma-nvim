@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/ultherego/chroma-nvim/cli/internal/component"
 	"github.com/ultherego/chroma-nvim/cli/internal/install"
 	"github.com/ultherego/chroma-nvim/cli/internal/theme"
@@ -251,4 +253,57 @@ func (nopWriter) Write(p []byte) (int, error) { return len(p), nil }
 
 func isOverLines(a adapter) bool {
 	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(overLines).Pointer()
+}
+
+// Regression, from a machine it happened on: the selector drew six of eight
+// components. The library sizes the list to its options and then takes the
+// title and the description out of that, so the last two were below the edge
+// with nothing to say the list went on — and somebody who ticked everything on
+// the screen got an editor without Terraform or Vault. Long labels wrapped as
+// well, each taking two rows of a list counted in options.
+//
+// Drawn for real and read back, at the widths a terminal is likely to have:
+// every component is on the first screen, on a line of its own.
+func TestEveryComponentIsOnTheScreenAtOnce(t *testing.T) {
+	set := contract(t)
+	optional := optionalIn(set)
+	if len(optional) < 8 {
+		t.Fatalf("the contract offers %d optional components; this was written for a list long enough to scroll", len(optional))
+	}
+
+	for _, width := range []int{60, 80, 120, 200} {
+		var selected []string
+		form := huh.NewForm(huh.NewGroup(componentsField(set, optional, &selected, width))).
+			WithWidth(width).WithHeight(60)
+		form.Init()
+
+		// The field's own lines are the ones behind its border; below them the
+		// form draws its key help and pads itself to the height it was given.
+		var drawn []string
+		for _, line := range strings.Split(ansi.Strip(form.View()), "\n") {
+			if strings.HasPrefix(line, "┃") {
+				drawn = append(drawn, line)
+			}
+		}
+
+		for _, id := range optional {
+			rows := 0
+			for _, line := range drawn {
+				if strings.Contains(line, name(set, id)+" — ") {
+					rows++
+				}
+			}
+			if rows != 1 {
+				t.Errorf("at %d columns %s is on %d lines of the first screen, want 1:\n%s",
+					width, name(set, id), rows, strings.Join(drawn, "\n"))
+			}
+		}
+
+		// The title, the description, and one row for each: anything more is a
+		// label that wrapped.
+		if len(drawn) != len(optional)+headingRows {
+			t.Errorf("at %d columns the field is %d lines tall, want %d:\n%s",
+				width, len(drawn), len(optional)+headingRows, strings.Join(drawn, "\n"))
+		}
+	}
 }
