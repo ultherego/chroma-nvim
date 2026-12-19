@@ -336,11 +336,11 @@ according to what the machine underneath it does: the tools on its PATH, and the
 filesystem its temporary directories are on. Two of the same day's failures were
 that — a gate that needed `tree-sitter`, and an identity proof that ext4
 invalidates and btrfs does not. Anything whose result could depend on the
-machine belongs in a container, and `golang:1.25-bookworm` is a serviceable
+machine belongs in a container, and `golang:1.26-bookworm` is a serviceable
 stand-in for the CI runner because it has Go, git and none of the rest:
 
 ```sh
-docker run --rm -v "$PWD:/src:ro" golang:1.25-bookworm \
+docker run --rm -v "$PWD:/src:ro" golang:1.26-bookworm \
   bash -c 'cp -r /src /work && cd /work/cli && go test ./...'
 ```
 
@@ -581,13 +581,11 @@ say it was.
 | Date | Change | Reason |
 |---|---|---|
 | 2026-08-06 | v1.0 — contract established | project start |
-| 2026-08-06 | Renamed UltherNvim → Chroma Neovim; all project files switched to English; `lua/ulther/` → `lua/chroma/` | owner decision |
 | 2026-08-06 | Added rule #2 (survey before building); dropped `kube.nvim` for `kubectl.nvim`; narrowed `chroma-terraform.nvim` to a plan/apply/destroy runner | plugin survey showed the planned scope was partly already solved |
 | 2026-08-06 | `lazygit.nvim` replaced by the `snacks.nvim` lazygit module | upstream stale and has no colourscheme integration; snacks was already a dependency |
 | 2026-08-06 | `alpha` replaced by the `snacks.nvim` dashboard module | snacks was already a dependency; alpha remains maintained, so this is deduplication, not rejection |
 | 2026-08-06 | Added `persisted.nvim` for Sessions and a own `lua/chroma-aws/` module for the AWS group | both groups were reserved but unfilled; no adoptable AWS plugin exists |
 | 2026-08-08 | `chroma-vault.nvim` and `chroma-terraform.nvim` promoted from beta to stable | fifth external audit closed, every finding dispositioned; release gate met on 97050e1 with CI green |
-| 2026-08-08 | Renamed DevOps nVim → Chroma Neovim: repository, `$NVIM_APPNAME`, help file and tag prefix, `:checkhealth chroma`, and the own modules to `chroma-vault` / `chroma-terraform` / `chroma-aws` | owner decision; the project has a name and a logo of its own rather than a description |
 | 2026-08-08 | Added a Go module in `cli/` for the installer and CLI, and a `components/` contract read by both languages | distribution is the next stage; the component list must exist once, not once per consumer |
 | 2026-08-11 | The CLI may take third-party libraries, in `internal/tui` and `internal/report` only: `huh` for the selectors, `lipgloss` for the tables | owner decision; a full-screen interface needs raw mode, cursor addressing and a redraw loop, and the standard library has none of the three. The boundary is what keeps it honest — both packages can be deleted and every command still works over a pipe |
 | 2026-08-11 | Added the execution layer: `.chroma/tasks.json`, `<leader>xr`, and a second version floor of 0.12.3 for that one feature | there is no correct way to lay out or run infrastructure, so Chroma stops inferring and lets a repository declare. The floor is upstream's fix to `vim.secure.read()`, not a preference |
