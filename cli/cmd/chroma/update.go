@@ -137,11 +137,8 @@ func cmdUpdate(args []string, out, errOut *os.File) int {
 		return exitPreflight
 	}
 
-	if !*assumeYes && !*nonInteractive {
-		if !asked(out, "\nUpdate Chroma? [y/N] ") {
-			fmt.Fprint(out, "Nothing was changed.\n")
-			return exitDeclined
-		}
+	if code := agreed(*assumeYes, *nonInteractive, out, errOut, "\nUpdate Chroma? [y/N] "); code != exitOK {
+		return code
 	}
 
 	installer := &install.Installer{

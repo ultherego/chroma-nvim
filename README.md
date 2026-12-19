@@ -207,7 +207,7 @@ Every question the installer asks can be answered in advance instead.
 | `--version <vX.Y.Z>` | a particular release rather than the latest |
 | `--dry-run` | build the plan, print it, and write nothing |
 | `--yes` | accept the final plan without being asked |
-| `--non-interactive` | never ask; anything unanswered is misuse |
+| `--non-interactive` | never ask; anything unanswered is misuse, the final plan included — pass `--yes` with it |
 | `--plain` | printed questions instead of selectors, also on a terminal (or `CHROMA_PLAIN=1`) |
 | `--source-tree <dir>` | install a checkout instead of a release (developer-only) |
 
@@ -257,6 +257,10 @@ A command that fails puts things back itself and says so. One that was killed
 
 Every run writes a log, and prints where: `logs/install-*.log` under the
 installation's state directory.
+
+`--non-interactive` means that nothing may be asked; it is not an answer. A
+command that changes something needs `--yes` beside it, and is refused without
+it. A `--dry-run` changes nothing and needs neither.
 
 | Command | Options |
 |---|---|

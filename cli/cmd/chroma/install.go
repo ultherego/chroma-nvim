@@ -211,9 +211,8 @@ func cmdInstall(args []string, out, errOut *os.File) int {
 		return exitPreflight
 	}
 
-	if !confirmed(opts, out) {
-		fmt.Fprint(out, "Nothing was changed.\n")
-		return exitDeclined
+	if code := agreed(opts.AssumeYes, opts.NonInteractive, out, errOut, "\nProceed? [y/N] "); code != exitOK {
+		return code
 	}
 
 	// Taken here and not before: until the interactive flow has answered, this
@@ -355,12 +354,29 @@ func renderPlan(out *os.File, opts install.Options, paths install.Paths, prepare
 	report.Plan(out, built)
 }
 
-// confirmed asks, unless it has been told not to.
-func confirmed(opts install.Options, out *os.File) bool {
-	if opts.AssumeYes || opts.NonInteractive {
-		return true
+// agreed is the last question before anything is changed, and the three ways
+// it can be answered: exitOK to go on, exitDeclined for a no, exitMisuse when
+// there was nobody to ask.
+//
+// `--non-interactive` used to count as a yes. It says something else: that
+// nothing may be asked. A run that may not ask and has not been told the answer
+// has an unanswered question, which is what every other flag of that run
+// already treats as misuse — and the alternative is a script that replaces
+// somebody's editor on the strength of a flag that only promised silence.
+func agreed(assumeYes, nonInteractive bool, out, errOut *os.File, prompt string) int {
+	if assumeYes {
+		return exitOK
 	}
-	return asked(out, "\nProceed? [y/N] ")
+	if nonInteractive {
+		fmt.Fprint(errOut, "\n--non-interactive needs --yes: the plan above was not agreed to, and nothing may be asked.\n")
+		fmt.Fprint(out, "Nothing was changed.\n")
+		return exitMisuse
+	}
+	if !asked(out, prompt) {
+		fmt.Fprint(out, "Nothing was changed.\n")
+		return exitDeclined
+	}
+	return exitOK
 }
 
 // asked puts one yes-or-no question on stdin.

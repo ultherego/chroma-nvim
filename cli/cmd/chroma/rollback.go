@@ -134,11 +134,8 @@ func cmdRollback(args []string, out, errOut *os.File) int {
 		return exitPreflight
 	}
 
-	if !*assumeYes && !*nonInteractive {
-		if !asked(out, "\nRoll back? [y/N] ") {
-			fmt.Fprint(out, "Nothing was changed.\n")
-			return exitDeclined
-		}
+	if code := agreed(*assumeYes, *nonInteractive, out, errOut, "\nRoll back? [y/N] "); code != exitOK {
+		return code
 	}
 
 	installer := &install.Installer{

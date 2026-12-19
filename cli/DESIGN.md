@@ -398,7 +398,10 @@ manager to say.
 
 Every mutating command produces a plan, prints it, and asks. `--dry-run` prints
 and stops. `--non-interactive` requires the plan to contain no question that has
-no answer.
+no answer — and the last question, whether to carry the plan out, is one of
+them: `--yes` answers it, and without it the run is refused as misuse. Silence
+used to be read as agreement; a flag that promises only that nothing will be
+asked is not a decision to replace somebody's editor.
 
 ```
 █▀▀ █ █ █▀▄ █▀█ █▀▄▀█ ▄▀█

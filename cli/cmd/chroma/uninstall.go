@@ -110,11 +110,8 @@ func cmdUninstall(args []string, out, errOut *os.File) int {
 		return exitOK
 	}
 
-	if !*assumeYes && !*nonInteractive {
-		if !asked(out, "\nContinue? [y/N] ") {
-			fmt.Fprint(out, "Nothing was changed.\n")
-			return exitDeclined
-		}
+	if code := agreed(*assumeYes, *nonInteractive, out, errOut, "\nContinue? [y/N] "); code != exitOK {
+		return code
 	}
 
 	installer := &install.Installer{Sink: lineSink{out: out}}
