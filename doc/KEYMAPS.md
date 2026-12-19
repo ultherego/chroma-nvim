@@ -408,7 +408,7 @@ and inference is what was retired, not the running.
 There are two ways to run a playbook and neither guesses. `<leader>ar` plans
 one: every part is chosen, then shown, then confirmed. `<leader>xr` runs the
 command the repository declared in `.chroma/tasks.json`, which is the way to
-reach a wrapper — `make`, `uv run`, a company CLI — since the planner starts
+reach a wrapper — `make`, `uv run`, an in-house CLI — since the planner starts
 `ansible-playbook` itself and nothing else.
 
 What the plugin still provides:

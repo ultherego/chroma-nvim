@@ -1042,8 +1042,8 @@ variable or vault content is kept anywhere.
 
 What this is not                                   *chroma-nvim-ansible-limits*
 
-It does not run a wrapper. `make ansible-prod`, `uv run ansible-playbook` or a
-company CLI are what Project Tasks are for (|chroma-nvim-tasks|), and there is
+It does not run a wrapper. `make ansible-prod`, `uv run ansible-playbook` or an
+in-house CLI are what Project Tasks are for (|chroma-nvim-tasks|), and there is
 no bridge in either direction: a task declaring `ansible-playbook` in its
 `argv` is a task, not a plan this planner will accept.
 
