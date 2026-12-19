@@ -139,7 +139,7 @@ func cmdComponents(args []string, out, errOut *os.File) int {
 
 	installer := &install.Installer{
 		Runner: install.ExecRunner{Log: logFile(paths, errOut)},
-		Sink:   lineSink{out: out},
+		Sink:   watching(out),
 	}
 
 	result, err := installer.Reconfigure(ctx, paths, loaded, wanted)

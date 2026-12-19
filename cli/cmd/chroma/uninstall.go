@@ -114,7 +114,7 @@ func cmdUninstall(args []string, out, errOut *os.File) int {
 		return code
 	}
 
-	installer := &install.Installer{Sink: lineSink{out: out}}
+	installer := &install.Installer{Sink: watching(out)}
 
 	var removal install.Removal
 	uninterrupted(errOut, func() {

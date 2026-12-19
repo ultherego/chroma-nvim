@@ -143,7 +143,7 @@ func cmdUpdate(args []string, out, errOut *os.File) int {
 
 	installer := &install.Installer{
 		Runner: install.ExecRunner{Log: logFile(paths, errOut)},
-		Sink:   lineSink{out: out},
+		Sink:   watching(out),
 	}
 
 	result, err := installer.Update(ctx, paths, prepared, loaded, selected, current)

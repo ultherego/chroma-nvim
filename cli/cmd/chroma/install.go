@@ -233,7 +233,7 @@ func cmdInstall(args []string, out, errOut *os.File) int {
 
 	installer := &install.Installer{
 		Runner: install.ExecRunner{Log: logFile(paths, errOut)},
-		Sink:   lineSink{out: out},
+		Sink:   watching(out),
 	}
 
 	result, err := installer.Apply(ctx, opts, paths, prepared, loaded)
@@ -458,26 +458,6 @@ func (l *lazyLog) open() io.Writer {
 	}
 	fmt.Fprintf(l.errOut, "Log: %s\n", name)
 	return handle
-}
-
-// lineSink prints progress as it happens.
-type lineSink struct {
-	out *os.File
-}
-
-func (s lineSink) Emit(event install.Event) {
-	switch event.Status {
-	case install.StatusStart:
-		fmt.Fprintf(s.out, "  %s...\n", event.Step)
-	case install.StatusDone:
-		if event.Message != "" {
-			fmt.Fprintf(s.out, "  %s: %s\n", event.Step, event.Message)
-		}
-	case install.StatusWarning:
-		fmt.Fprintf(s.out, "  %s: %s\n", event.Step, event.Message)
-	}
-	// Progress lines are the child's own output. They go to the log, not to a
-	// terminal somebody is watching for the one line that matters.
 }
 
 // timestamp names this operation's log. UTC, and sortable, so a directory of
