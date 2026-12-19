@@ -149,9 +149,27 @@ jobs:
         run: actionlint
 
   tests:
-    name: Test suite
+    name: Test suite (Neovim ${{ matrix.neovim }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The floor: the oldest editor this configuration says it runs on,
+          # and the one every other job here uses.
+          - neovim: v0.12.4
+            sha256: 012bf3fcac5ade43914df3f174668bf64d05e049a4f032a388c027b1ebd78628
+          # The newest series. A distribution moved to 0.13 before anything
+          # here had been run on it, and the first sign was a test that read a
+          # health report 0.13 had not finished writing. The suite is where an
+          # API that changed shows, so the suite runs on both; the sum was
+          # computed from a download made on purpose, as the other one was.
+          - neovim: v0.13.0
+            sha256: c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+    env:
+      NEOVIM_VERSION: ${{ matrix.neovim }}
+      NEOVIM_SHA256: ${{ matrix.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
