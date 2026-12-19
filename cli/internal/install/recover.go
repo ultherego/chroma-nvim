@@ -62,6 +62,11 @@ type Interruption struct {
 	// record still calls previous.
 	ReturnTo string
 
+	// Lost is the kept generation the record names and the disk no longer
+	// has, when that is all that is wrong. Nothing is moved for it: the record
+	// is brought back to what is there.
+	Lost string
+
 	// Why is a sentence for whoever is watching.
 	Why string
 }
@@ -120,9 +125,28 @@ func DetectInterruption(paths Paths, current installstate.State) (*Interruption,
 	case len(orphans) == 0 && !previousMissing:
 		return nil, nil
 
+	case len(orphans) == 0 && !targetMissing && isChromaTree(paths.ConfigDir):
+		// The kept generation is gone and the installed one is whole. Nothing
+		// was interrupted: with no backup that the record does not name, no
+		// transaction stopped between a move and a commit. Something outside
+		// Chroma removed a directory whose name says backup — a cleaner, or a
+		// hand.
+		//
+		// This used to stop every command but the uninstall, which turned the
+		// loss of the way back into the loss of the way forward: an editor
+		// that worked and could not be updated. All that is actually gone is
+		// what a rollback would have restored, so that is what is said, and the
+		// record stops naming a directory that is not there.
+		return &Interruption{
+			Lost: current.Previous.Path,
+			Why: fmt.Sprintf(
+				"The previous generation, kept at %s, is no longer there. The installed one is complete, so only `chroma rollback` is affected: there is nothing for it to go back to until the next update keeps a generation again.",
+				current.Previous.Path),
+		}, nil
+
 	case len(orphans) == 0:
-		// The record points at a generation that is not there and nothing
-		// explains where it went.
+		// The record points at a generation that is not there, and so is the
+		// configuration itself, or what stands there is not Chroma's.
 		return nil, &UninstallOnly{Reason: fmt.Sprintf(
 			"%s records a previous generation at %s, which is not there, and there is no interrupted transaction to explain it.",
 			paths.InstallState, current.Previous.Path)}
@@ -287,6 +311,16 @@ func Recover(paths Paths, current installstate.State) (string, error) {
 	}
 	if found == nil {
 		return "", nil
+	}
+	if found.Lost != "" {
+		// The one repair that is made to the record and not to the disk: what
+		// it describes cannot be put back, so it stops describing it.
+		forgetting := current
+		forgetting.Previous = nil
+		if written, err := writeRecord(paths.InstallState, forgetting); err != nil && !written.Replaced {
+			return "", fmt.Errorf("recording that the previous generation is gone: %w", err)
+		}
+		return found.Why, nil
 	}
 	if err := found.Repair(paths); err != nil {
 		return "", err

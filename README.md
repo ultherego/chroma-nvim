@@ -246,6 +246,10 @@ A command that fails puts things back itself and says so. One that was killed
   back to; `*.chroma-failed-*` and `*.chroma-removing-*` are what a failed
   installation or an unfinished uninstall left, and are safe to delete once you
   have read the log inside.
+- **A `*.chroma-backup-*` directory that was deleted** — by a cleaner, or by
+  hand — costs only the rollback. The next command says the previous generation
+  is gone, stops recording it and carries on; `chroma rollback` has nothing to
+  go back to until the next update keeps one again.
 - **A first `chroma install --default` that was killed** leaves your own
   configuration in `~/.config/nvim.chroma-backup-*`, and the same for
   `~/.local/share/nvim`, `~/.local/state/nvim` and `~/.cache/nvim`. Nothing of

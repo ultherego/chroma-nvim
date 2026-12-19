@@ -176,7 +176,11 @@ func foreseenFor(uninstalling bool, paths install.Paths, current installstate.St
 		fmt.Fprint(errOut, "Nothing was changed. An earlier Chroma operation did not finish and this cannot tell what to put back.\n")
 		return exitFailed
 	}
-	if found != nil {
+	if found != nil && found.Lost != "" {
+		// Not an interruption, and not announced as one: nothing stopped
+		// halfway, and a real run only stops recording what is gone.
+		fmt.Fprintf(out, "%s\n\n", found.Why)
+	} else if found != nil {
 		fmt.Fprintf(out, "An earlier Chroma operation did not finish.\n%s\n\nA real run would put that right before doing anything else.\n\n", found.Why)
 	}
 	return exitOK

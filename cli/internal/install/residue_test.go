@@ -373,3 +373,90 @@ func TestAnUninstallCanBeRunAgainOnceTheKeptGenerationHasGone(t *testing.T) {
 		}
 	}
 }
+
+// Regression, from a machine it happened on: the directory holding the kept
+// generation was removed by something that was not Chroma, and from then on
+// `chroma update` refused — "an earlier operation did not finish and this cannot
+// tell what to put back". Nothing had been interrupted and nothing needed
+// putting back; the installed generation was whole. Losing the way back had
+// been turned into losing the way forward.
+func TestAKeptGenerationThatHasGoneCostsTheRollbackAndNothingElse(t *testing.T) {
+	paths, record := twoGenerations(t, nil)
+	before := manifest(t, paths.ConfigDir)
+
+	gone := record.Previous.Path
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	// Looking is not repairing: a dry run reads this and writes nothing.
+	found, err := DetectInterruption(paths, record)
+	if err != nil {
+		t.Fatalf("detection refused: %v", err)
+	}
+	if found == nil || found.Lost != gone {
+		t.Fatalf("detection answered %+v, want the lost generation at %s", found, gone)
+	}
+	if kept := reload(t, paths); kept.Previous == nil {
+		t.Fatal("looking rewrote the record")
+	}
+
+	why, err := Recover(paths, record)
+	if err != nil {
+		t.Fatalf("recovery refused: %v", err)
+	}
+	if !strings.Contains(why, gone) || !strings.Contains(why, "rollback") {
+		t.Errorf("the explanation does not say what was lost and what that costs:\n%s", why)
+	}
+
+	// The record stops naming what is not there, so the next command has
+	// nothing to explain and the rollback says there is nothing to go back to.
+	after := reload(t, paths)
+	if after.Previous != nil {
+		t.Errorf("the record still names a previous generation at %s", after.Previous.Path)
+	}
+	if after.Version != record.Version {
+		t.Errorf("the installed version changed from %q to %q", record.Version, after.Version)
+	}
+	compare(t, "the configuration", before, manifest(t, paths.ConfigDir))
+
+	if again, err := DetectInterruption(paths, after); err != nil || again != nil {
+		t.Errorf("a second look answered %+v, %v; want nothing left to say", again, err)
+	}
+}
+
+// The other half of that rule. A kept generation that has gone is harmless only
+// while the installed one is there to be carried forward; with the
+// configuration gone too, or replaced by something that is not Chroma's, there
+// is no generation at all and the uninstall is still the only way out.
+func TestAKeptGenerationThatHasGoneIsStillARefusalWithoutAnInstalledOne(t *testing.T) {
+	for name, spoil := range map[string]func(*testing.T, Paths){
+		"the configuration is gone": func(t *testing.T, paths Paths) {
+			if err := os.RemoveAll(paths.ConfigDir); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"the configuration is not Chroma's": func(t *testing.T, paths Paths) {
+			if err := os.RemoveAll(paths.ConfigDir); err != nil {
+				t.Fatal(err)
+			}
+			put(t, filepath.Join(paths.ConfigDir, "init.lua"), "-- somebody else's\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			paths, record := twoGenerations(t, nil)
+			if err := os.RemoveAll(record.Previous.Path); err != nil {
+				t.Fatal(err)
+			}
+			spoil(t, paths)
+
+			var only *UninstallOnly
+			if _, err := Recover(paths, record); !errors.As(err, &only) {
+				t.Fatalf("recovery answered %v, want a refusal that only an uninstall may pass", err)
+			}
+			if kept := reload(t, paths); kept.Previous == nil {
+				t.Error("a refusal rewrote the record")
+			}
+		})
+	}
+}
