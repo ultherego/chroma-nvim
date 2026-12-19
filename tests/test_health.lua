@@ -7,6 +7,13 @@ local eq = MiniTest.expect.equality
 ---@return string
 local function report()
   vim.cmd("checkhealth chroma")
+  -- Neovim 0.13 runs the checks as a task and fills the buffer afterwards;
+  -- 0.12 had finished by the time the command returned. Both make the report
+  -- unmodifiable as the last thing they do, so that is what is waited for —
+  -- reading straight away saw one empty line on 0.13 and failed every case.
+  vim.wait(10000, function()
+    return not vim.bo.modifiable
+  end, 10)
   local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   vim.cmd("silent! bwipeout!")
   return text
