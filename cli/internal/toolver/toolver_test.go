@@ -2,6 +2,7 @@ package toolver
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -55,5 +56,39 @@ func TestUnknownVersions(t *testing.T) {
 	}
 	if got := Of("definitely-not-installed"); got != "" {
 		t.Errorf("Of(missing) = %q, want empty", got)
+	}
+}
+
+// Regression: from Neovim 0.13 `nvim --version` opens the editor's log, which
+// lives in its state directory. Asking the question before a takeover created
+// `~/.local/state/nvim`, and the takeover then borrowed it as the user's own.
+// Asking what a tool is must leave the machine as it was.
+func TestAskingNeovimItsVersionWritesNothing(t *testing.T) {
+	if _, err := exec.LookPath("nvim"); err != nil {
+		t.Skip("no nvim on this machine")
+	}
+
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	for name, dir := range map[string]string{
+		"XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data",
+		"XDG_STATE_HOME": "state", "XDG_CACHE_HOME": "cache",
+	} {
+		t.Setenv(name, filepath.Join(root, dir))
+	}
+	// Somebody's own setting would hide the defect this is about.
+	t.Setenv("NVIM_LOG_FILE", "")
+	os.Unsetenv("NVIM_LOG_FILE")
+
+	if got := Of("nvim"); got == "" {
+		t.Fatal("nvim would not say what version it is")
+	}
+
+	left, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range left {
+		t.Errorf("asking for a version created %s", filepath.Join(root, entry.Name()))
 	}
 }

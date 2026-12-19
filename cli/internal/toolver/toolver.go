@@ -6,6 +6,7 @@ package toolver
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -19,10 +20,12 @@ import (
 const timeout = 2 * time.Second
 
 // Query is how to ask one tool. Args defaults to --version; Pattern defaults to
-// the first dotted number in the output.
+// the first dotted number in the output. Env is added to the environment the
+// question is asked in, for a tool that does more than answer.
 type Query struct {
 	Args    []string
 	Pattern *regexp.Regexp
+	Env     []string
 }
 
 var dotted = regexp.MustCompile(`\d+\.\d+(\.\d+)?`)
@@ -31,6 +34,15 @@ var dotted = regexp.MustCompile(`\d+\.\d+(\.\d+)?`)
 // output needs more than the first number in it. Everything else takes the
 // default, which is most things.
 var registry = map[string]Query{
+	// Asking Neovim its version is not free of side effects. From 0.13 every
+	// start, `--version` included, opens its log, and the log lives under
+	// `stdpath("state")/logs` — so the question created `~/.local/state/nvim`
+	// on a machine that had none. A takeover then found a state directory,
+	// took it for the user's own, moved it aside and recorded a promise to
+	// give back a directory holding nothing but that log. $NVIM_LOG_FILE is
+	// the documented way to say where the log goes; nowhere is the answer for
+	// a process that is only asked what it is.
+	"nvim": {Args: []string{"--version"}, Env: []string{"NVIM_LOG_FILE=" + os.DevNull}},
 	// Prints "Client Version: v1.36.3" and then Kustomize's, which the
 	// first-line rule below already handles. Without --client it tries to reach
 	// a cluster, which is neither fast nor the question being asked.
@@ -63,7 +75,11 @@ func Of(name string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	output, err := exec.CommandContext(ctx, name, query.Args...).CombinedOutput()
+	asked := exec.CommandContext(ctx, name, query.Args...)
+	if len(query.Env) > 0 {
+		asked.Env = append(os.Environ(), query.Env...)
+	}
+	output, err := asked.CombinedOutput()
 	if err != nil && len(output) == 0 {
 		return ""
 	}

@@ -82,6 +82,18 @@ if "$chroma" uninstall stray --yes >/dev/null 2>&1; then
 fi
 [ -f "$XDG_STATE_HOME/chroma-nvim/install.json" ] || fail "the refused uninstall removed the record"
 
+step "nothing was written outside the installation"
+# This installation is `chroma-nvim`. A plain `nvim` directory in any of the
+# four homes was made by something the installer ran on the way — from Neovim
+# 0.13 that was `nvim --version`, which opens a log under the state directory,
+# and a takeover then borrowed that directory as the user's own.
+stray=$(find "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" \
+  -mindepth 1 -maxdepth 1 -name 'nvim*' | sort)
+if [ -n "$stray" ]; then
+  printf '%s\n' "$stray"
+  fail "the installer left those beside its own directories"
+fi
+
 step "uninstall leaves nothing of Chroma's"
 "$chroma" uninstall --non-interactive --yes
 
@@ -94,5 +106,26 @@ fi
 
 step "and it can be installed again"
 "$chroma" install --source-tree "$tree" --non-interactive --yes --components '' --dry-run >/dev/null
+
+step "a takeover of a machine with no editor configuration borrows nothing"
+# The four homes are empty again, so there is nothing of anybody's to move
+# aside. Regression: the installer's own question to Neovim created a state
+# directory first, and the takeover recorded it as the user's.
+"$chroma" install --default --source-tree "$tree" --non-interactive --yes --components ''
+borrowed=$(find "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" \
+  -mindepth 1 -maxdepth 1 -name '*.chroma-backup-*' | sort)
+if [ -n "$borrowed" ]; then
+  printf '%s\n' "$borrowed"
+  fail "the takeover moved aside directories nobody had"
+fi
+
+step "and uninstalling it leaves the machine as it was"
+"$chroma" uninstall --non-interactive --yes
+left=$(find "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" \
+  -mindepth 1 -maxdepth 1 \( -name 'nvim*' -o -name 'chroma' \) | sort)
+if [ -n "$left" ]; then
+  printf '%s\n' "$left"
+  fail "the uninstall of a takeover left those behind"
+fi
 
 printf '\nThe installer installed, reconfigured and removed a real editor.\n'
