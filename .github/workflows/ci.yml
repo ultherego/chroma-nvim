@@ -311,9 +311,25 @@ jobs:
           fi
 
   startup:
-    name: Neovim starts clean
+    name: Neovim starts clean (${{ matrix.neovim }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - neovim: v0.12.4
+            sha256: 012bf3fcac5ade43914df3f174668bf64d05e049a4f032a388c027b1ebd78628
+          # This is the job that installs with the real binary, and 0.13 is
+          # where that went wrong unseen: from that release even
+          # `nvim --version` opens a log under the state directory, the
+          # installer asked exactly that, and a takeover borrowed the directory
+          # the question had created. Nothing here ran on 0.13, so nothing said.
+          - neovim: v0.13.0
+            sha256: c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+    env:
+      NEOVIM_VERSION: ${{ matrix.neovim }}
+      NEOVIM_SHA256: ${{ matrix.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
