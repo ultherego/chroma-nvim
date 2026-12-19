@@ -17,6 +17,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"io"
 	"sort"
 	"strconv"
@@ -68,9 +69,17 @@ func overLines(what questions, set component.Set, in io.Reader, out io.Writer) (
 // It does not name the program. The command has already drawn the wordmark
 // above this, and a heading that repeats it is a second title on one screen.
 func welcome(out io.Writer) {
-	fmt.Fprint(out, "  A Neovim configuration for infrastructure work. This will ask where it\n")
-	fmt.Fprint(out, "  should go and which parts you want, then show you the whole plan before\n")
-	fmt.Fprint(out, "  anything is written.\n")
+	// Wrapped to the screen rather than written as three lines of a fixed
+	// length: on anything narrower than those the terminal wrapped them again,
+	// in the middle of a word.
+	const text = "A Neovim configuration for infrastructure work. This will ask where it " +
+		"should go and which parts you want, then show you the whole plan before " +
+		"anything is written."
+
+	limit := min(columns(out), 76) - 4
+	for _, line := range strings.Split(ansi.Wordwrap(text, max(limit, 20), ""), "\n") {
+		fmt.Fprintf(out, "  %s\n", line)
+	}
 }
 
 // askLocation offers the two placements the installer actually supports.
