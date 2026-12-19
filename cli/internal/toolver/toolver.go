@@ -30,6 +30,10 @@ type Query struct {
 
 var dotted = regexp.MustCompile(`\d+\.\d+(\.\d+)?`)
 
+// ansibleCore is the version every Ansible command prints as `[core X.Y.Z]`,
+// wherever in its output that turns out to be.
+var ansibleCore = regexp.MustCompile(`core\s+(\d+\.\d+(\.\d+)?)`)
+
 // registry holds the tools that do not answer to a plain --version, or whose
 // output needs more than the first number in it. Everything else takes the
 // default, which is most things.
@@ -55,8 +59,16 @@ var registry = map[string]Query{
 	"helm": {Args: []string{"version", "--short"}},
 	// The first number in `ansible [core 2.21.1]` is the one that matters, and
 	// it is not first on the line in every build, so it is matched explicitly.
-	"ansible":       {Args: []string{"--version"}, Pattern: regexp.MustCompile(`core\s+(\d+\.\d+(\.\d+)?)`)},
-	"ansible-vault": {Args: []string{"--version"}, Pattern: regexp.MustCompile(`core\s+(\d+\.\d+(\.\d+)?)`)},
+	"ansible":       {Args: []string{"--version"}, Pattern: ansibleCore},
+	"ansible-vault": {Args: []string{"--version"}, Pattern: ansibleCore},
+	// The same program under three more names, and they need the same care for
+	// a second reason. A Python warning can come before anything of Ansible's
+	// — seen on a real machine: `…/python3.14/site-packages/…: Cryptography
+	// DeprecationWarning` — and "the first number on the first line" then
+	// reported all three as version 3.14, which is the interpreter's.
+	"ansible-playbook":  {Args: []string{"--version"}, Pattern: ansibleCore},
+	"ansible-inventory": {Args: []string{"--version"}, Pattern: ansibleCore},
+	"ansible-doc":       {Args: []string{"--version"}, Pattern: ansibleCore},
 	// Info-ZIP has no --version: it prints usage, warns about the flags it was
 	// given, and puts its version on the second line of that. Measured on
 	// UnZip 6.00.

@@ -20,6 +20,11 @@ func TestParsesRealOutputShapes(t *testing.T) {
 		{"kubectl", "echo 'Client Version: v1.36.3'; echo 'Kustomize Version: v5.8.1'", "1.36.3"},
 		{"helm", `echo 'v4.2.2+gd8a5d54'`, "4.2.2"},
 		{"ansible", `echo "ansible [core 2.21.2]"`, "2.21.2"},
+		// A warning from the interpreter comes first, and has a version-shaped
+		// number of its own in the path.
+		{"ansible-playbook", "echo '/usr/lib/python3.14/site-packages/ansible/_ssh_agent.py:17: CryptographyDeprecationWarning: DSA is deprecated' >&2; echo 'ansible-playbook [core 2.22.1]'", "2.22.1"},
+		{"ansible-inventory", "echo '/usr/lib/python3.14/site-packages/x.py:1: SomeWarning' >&2; echo 'ansible-inventory [core 2.22.1]'", "2.22.1"},
+		{"ansible-doc", "echo '/usr/lib/python3.14/site-packages/x.py:1: SomeWarning' >&2; echo 'ansible-doc [core 2.22.1]'", "2.22.1"},
 		{"unzip", "echo 'caution: both -n and -o specified'; echo 'UnZip 6.00 of 20 April 2009, by Info-ZIP.'", "6.00"},
 		// The first line is the tool's own; several print their dependencies next.
 		{"fd", "echo 'fd 10.4.2'; echo 'built with 1.2.3'", "10.4.2"},
