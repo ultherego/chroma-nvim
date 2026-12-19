@@ -243,9 +243,14 @@ return {
       },
       on_attach = function(buf)
         -- Not `{` and `}` as upstream suggests: aerial attaches to source
-        -- buffers, where those are the paragraph motions.
-        vim.keymap.set("n", "[s", "<cmd>AerialPrev<cr>", { buffer = buf, desc = "Previous symbol" })
-        vim.keymap.set("n", "]s", "<cmd>AerialNext<cr>", { buffer = buf, desc = "Next symbol" })
+        -- buffers, where those are the paragraph motions. And not `[s` and
+        -- `]s`, which this used: those are Neovim's own motions to the next
+        -- misspelled word, and a buffer-local map took them away from every
+        -- buffer with an outline — which is most of the ones worth spell
+        -- checking a comment in. `o` for outline, as in `<leader>lo`; nothing
+        -- in Neovim or in this configuration uses the pair.
+        vim.keymap.set("n", "[o", "<cmd>AerialPrev<cr>", { buffer = buf, desc = "Previous symbol" })
+        vim.keymap.set("n", "]o", "<cmd>AerialNext<cr>", { buffer = buf, desc = "Next symbol" })
       end,
     },
     keys = {

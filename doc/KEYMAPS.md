@@ -219,11 +219,13 @@ buffer would put the plaintext into git, past everything guarding the file.
 | `<leader>lm` | n | Mason |
 | `<leader>lo` | n | Outline (aerial) |
 | `<leader>lt` | n | References and definitions, in a panel |
-| `[s` | n | Previous symbol — while aerial is attached |
-| `]s` | n | Next symbol — while aerial is attached |
+| `[o` | n | Previous symbol — while aerial is attached |
+| `]o` | n | Next symbol — while aerial is attached |
 
-Aerial takes `[s` and `]s` rather than the `{` and `}` upstream suggests: it
+Aerial takes `[o` and `]o` rather than the `{` and `}` upstream suggests: it
 attaches to ordinary source buffers, where those are the paragraph motions.
+Until v2.12.0 it took `[s` and `]s`, which are Neovim's motions to the next
+misspelled word; those are Neovim's again.
 
 Outline and diagnostics are deliberately two things. `<leader>lo` answers what
 is in this file and where; `<leader>xx` answers what is wrong and where.

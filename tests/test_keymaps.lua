@@ -124,4 +124,31 @@ for name, parts in pairs(DOCUMENTS) do
   end
 end
 
+-- ---------------------------------------------------------------------------
+-- Nothing takes a motion Neovim already gives a meaning to
+
+T["builtin"] = new_set()
+
+T["builtin"]["no mapping takes a spelling motion"] = function()
+  -- Regression: the outline's next and previous symbol were `]s` and `[s`,
+  -- buffer-local in every buffer it attached to. Those are the motions to the
+  -- next and previous misspelled word, and they stopped working exactly where
+  -- an outline exists — source files, whose comments are what gets spell
+  -- checked. Read from the source for the reason `defined` is: the mapping is
+  -- made in a plugin's `on_attach`, which no test here runs.
+  local taken = {}
+  for _, path in ipairs(vim.fn.globpath(vim.fs.joinpath(root, "lua"), "**/*.lua", false, true)) do
+    for number, line in ipairs(vim.fn.readfile(path)) do
+      if not line:match("^%s*%-%-") then
+        for _, lhs in ipairs({ "[s", "]s", "[S", "]S" }) do
+          if line:find('"' .. lhs .. '"', 1, true) then
+            table.insert(taken, ("%s:%d maps %s"):format(vim.fs.basename(path), number, lhs))
+          end
+        end
+      end
+    end
+  end
+  eq(taken, {})
+end
+
 return T

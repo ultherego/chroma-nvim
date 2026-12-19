@@ -366,9 +366,11 @@ LSP ~
     <leader>lt   References and definitions in a panel (trouble)
     <leader>lm   Mason
 <
-Inside a buffer with the outline attached, `[s` and `]s` jump between
+Inside a buffer with the outline attached, `[o` and `]o` jump between
 symbols. Upstream's example uses `{` and `}`, which are Neovim's paragraph
 motions — taking those would remove a core movement from every source buffer.
+For the same reason they are not `[s` and `]s`, as they were until v2.12.0:
+those are Neovim's motions to the next misspelled word.
 
 Rename, code action, references, implementation and type definition are
 Neovim built-ins and are not duplicated — see |chroma-nvim-builtin-keys|.
